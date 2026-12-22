@@ -1,0 +1,612 @@
+# Configuración de ambientes para MongoDB Atlas
+# Este archivo define la configuración por ambiente para la conexión
+# a MongoDB Atlas y los parámetros de las colecciones.
+
+# ============================================
+# CONFIGURACIÓN DE AMBIENTES
+# ============================================
+
+environments:
+  development:
+    # Ambiente de desarrollo local o Atlas gratuito
+    connection:
+      uri: "${MONGODB_URI}"
+      database: "ecommerce_dev"
+      max_pool_size: 10
+      min_pool_size: 1
+      connect_timeout_ms: 5000
+      socket_timeout_ms: 30000
+      server_selection_timeout_ms: 5000
+      retry_writes: true
+      retry_reads: true
+      w: "majority"
+      read_preference: "primary"
+    
+    cluster:
+      name: "dev-cluster"
+      project_id: "${ATLAS_PROJECT_ID}"
+      tier: "M0"
+      region: "US_EAST_1"
+    
+    collections:
+      products:
+        name: "products"
+        partition_key: "category"
+        indexes:
+          - name: "category_idx"
+            keys: ["category"]
+            unique: false
+          - name: "price_idx"
+            keys: ["price"]
+            unique: false
+          - name: "name_text"
+            keys: [{"name": "text"}]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "moderate"
+          rules:
+            - rule_name: "product_price_positive"
+              field_name: "price"
+              validation_type: "range"
+              validation_params:
+                min: 0.01
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_stock_non_negative"
+              field_name: "stock"
+              validation_type: "range"
+              validation_params:
+                min: 0
+              severity: "high"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_category_required"
+              field_name: "category"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+      
+      orders:
+        name: "orders"
+        partition_key: "user_id"
+        indexes:
+          - name: "user_id_idx"
+            keys: ["user_id"]
+            unique: false
+          - name: "order_date_idx"
+            keys: ["order_date"]
+            unique: false
+          - name: "product_id_idx"
+            keys: ["product_id"]
+            unique: false
+          - name: "status_idx"
+            keys: ["status"]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "strict"
+          rules:
+            - rule_name: "order_quantity_positive"
+              field_name: "quantity"
+              validation_type: "range"
+              validation_params:
+                min: 1
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_date_required"
+              field_name: "order_date"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_status_valid"
+              field_name: "status"
+              validation_type: "enum"
+              validation_params:
+                values: ["pending", "processing", "shipped", "delivered", "cancelled"]
+              severity: "high"
+              quarantine_collection: "orders_quarantine"
+    
+    data_quarantine:
+      enabled: true
+      products_collection: "products_quarantine"
+      orders_collection: "orders_quarantine"
+      retention_days: 30
+      alert_on_quarantine: true
+    
+    backup:
+      enabled: false
+      frequency: "daily"
+      retention_days: 7
+
+  staging:
+    # Ambiente de staging para pruebas pre-producción
+    connection:
+      uri: "${MONGODB_URI}"
+      database: "ecommerce_staging"
+      max_pool_size: 50
+      min_pool_size: 5
+      connect_timeout_ms: 5000
+      socket_timeout_ms: 30000
+      server_selection_timeout_ms: 5000
+      retry_writes: true
+      retry_reads: true
+      w: "majority"
+      read_preference: "primaryPreferred"
+    
+    cluster:
+      name: "staging-cluster"
+      project_id: "${ATLAS_PROJECT_ID}"
+      tier: "M10"
+      region: "US_EAST_1"
+      backup_enabled: true
+    
+    collections:
+      products:
+        name: "products"
+        partition_key: "category"
+        indexes:
+          - name: "category_idx"
+            keys: ["category"]
+            unique: false
+          - name: "price_idx"
+            keys: ["price"]
+            unique: false
+          - name: "name_text"
+            keys: [{"name": "text"}]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "strict"
+          rules:
+            - rule_name: "product_price_positive"
+              field_name: "price"
+              validation_type: "range"
+              validation_params:
+                min: 0.01
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_stock_non_negative"
+              field_name: "stock"
+              validation_type: "range"
+              validation_params:
+                min: 0
+              severity: "high"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_category_required"
+              field_name: "category"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_name_alphanumeric"
+              field_name: "name"
+              validation_type: "regex"
+              validation_params:
+                pattern: "^[a-zA-Z0-9\\s\\-_]+$"
+              severity: "medium"
+              quarantine_collection: "products_quarantine"
+      
+      orders:
+        name: "orders"
+        partition_key: "user_id"
+        indexes:
+          - name: "user_id_idx"
+            keys: ["user_id"]
+            unique: false
+          - name: "order_date_idx"
+            keys: ["order_date"]
+            unique: false
+          - name: "product_id_idx"
+            keys: ["product_id"]
+            unique: false
+          - name: "status_idx"
+            keys: ["status"]
+            unique: false
+          - name: "compound_user_date"
+            keys: ["user_id", "order_date"]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "strict"
+          rules:
+            - rule_name: "order_quantity_positive"
+              field_name: "quantity"
+              validation_type: "range"
+              validation_params:
+                min: 1
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_date_required"
+              field_name: "order_date"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_status_valid"
+              field_name: "status"
+              validation_type: "enum"
+              validation_params:
+                values: ["pending", "processing", "shipped", "delivered", "cancelled"]
+              severity: "high"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_user_id_required"
+              field_name: "user_id"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+    
+    data_quarantine:
+      enabled: true
+      products_collection: "products_quarantine"
+      orders_collection: "orders_quarantine"
+      retention_days: 30
+      alert_on_quarantine: true
+    
+    backup:
+      enabled: true
+      frequency: "daily"
+      retention_days: 7
+
+  production:
+    # Ambiente de producción con alta disponibilidad
+    connection:
+      uri: "${MONGODB_URI}"
+      database: "ecommerce_prod"
+      max_pool_size: 100
+      min_pool_size: 10
+      connect_timeout_ms: 5000
+      socket_timeout_ms: 30000
+      server_selection_timeout_ms: 5000
+      retry_writes: true
+      retry_reads: true
+      w: "majority"
+      read_preference: "primaryPreferred"
+    
+    cluster:
+      name: "prod-cluster"
+      project_id: "${ATLAS_PROJECT_ID}"
+      tier: "M50"
+      region: "US_EAST_1"
+      backup_enabled: true
+      auto_scaling:
+        enabled: true
+        disk_gb:
+          enabled: true
+        memory:
+          enabled: true
+    
+    collections:
+      products:
+        name: "products"
+        partition_key: "category"
+        indexes:
+          - name: "category_idx"
+            keys: ["category"]
+            unique: false
+          - name: "price_idx"
+            keys: ["price"]
+            unique: false
+          - name: "name_text"
+            keys: [{"name": "text"}]
+            unique: false
+          - name: "stock_alert_idx"
+            keys: ["stock"]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "strict"
+          rules:
+            - rule_name: "product_price_positive"
+              field_name: "price"
+              validation_type: "range"
+              validation_params:
+                min: 0.01
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_stock_non_negative"
+              field_name: "stock"
+              validation_type: "range"
+              validation_params:
+                min: 0
+              severity: "high"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_category_required"
+              field_name: "category"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_name_alphanumeric"
+              field_name: "name"
+              validation_type: "regex"
+              validation_params:
+                pattern: "^[a-zA-Z0-9\\s\\-_]+$"
+              severity: "medium"
+              quarantine_collection: "products_quarantine"
+            
+            - rule_name: "product_id_unique"
+              field_name: "id"
+              validation_type: "unique"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "products_quarantine"
+      
+      orders:
+        name: "orders"
+        partition_key: "user_id"
+        indexes:
+          - name: "user_id_idx"
+            keys: ["user_id"]
+            unique: false
+          - name: "order_date_idx"
+            keys: ["order_date"]
+            unique: false
+          - name: "product_id_idx"
+            keys: ["product_id"]
+            unique: false
+          - name: "status_idx"
+            keys: ["status"]
+            unique: false
+          - name: "compound_user_date"
+            keys: ["user_id", "order_date"]
+            unique: false
+          - name: "compound_status_date"
+            keys: ["status", "order_date"]
+            unique: false
+        
+        validation:
+          enabled: true
+          level: "strict"
+          rules:
+            - rule_name: "order_quantity_positive"
+              field_name: "quantity"
+              validation_type: "range"
+              validation_params:
+                min: 1
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_date_required"
+              field_name: "order_date"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_status_valid"
+              field_name: "status"
+              validation_type: "enum"
+              validation_params:
+                values: ["pending", "processing", "shipped", "delivered", "cancelled"]
+              severity: "high"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_user_id_required"
+              field_name: "user_id"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+            
+            - rule_name: "order_product_id_required"
+              field_name: "product_id"
+              validation_type: "exists"
+              validation_params: {}
+              severity: "critical"
+              quarantine_collection: "orders_quarantine"
+    
+    data_quarantine:
+      enabled: true
+      products_collection: "products_quarantine"
+      orders_collection: "orders_quarantine"
+      retention_days: 90
+      alert_on_quarantine: true
+    
+    backup:
+      enabled: true
+      frequency: "hourly"
+      retention_days: 30
+
+# ============================================
+# CONFIGURACIÓN DE MONITOREO
+# ============================================
+
+monitoring:
+  enabled: true
+  
+  metrics:
+    # Métricas de base de datos
+    - name: "query_latency"
+      collection: "orders"
+      metric: "avg_query_time_ms"
+      threshold: 100
+      severity: "high"
+    
+    - name: "query_latency"
+      collection: "products"
+      metric: "avg_query_time_ms"
+      threshold: 50
+      severity: "medium"
+    
+    - name: "storage_usage"
+      metric: "storage_usage_percent"
+      threshold: 75
+      severity: "high"
+    
+    - name: "connection_count"
+      metric: "connections_percent"
+      threshold: 80
+      severity: "medium"
+    
+    - name: "slow_queries"
+      condition: "avg_query_time_ms > 100"
+      severity: "medium"
+    
+    - name: "storage_warning"
+      condition: "storage_usage_percent > 80"
+      severity: "high"
+
+# ============================================
+# CONFIGURACIÓN DE PARTICIÓN
+# ============================================
+
+partitioning:
+  # Decisiones de partición documentadas
+  decisions:
+    products:
+      partition_key: "category"
+      justification: |
+        La categoría es un campo con cardinalidad media (20-30 valores únicos)
+        que se usa frecuentemente en filtros y agregaciones. Distribuye bien
+        los datos y evita hotspots. Los patrones de consulta principales son:
+        - Consultas por categoría (todos los electrónicos, ropa, etc.)
+        - Agregaciones por categoría (stock total por categoría)
+        - Filtrado combinado con precio y disponibilidad
+      query_patterns:
+        - "find by category"
+        - "aggregate by category"
+        - "filter by category and price range"
+      cardinality: "media"
+      hot_partition_risk: "bajo"
+      mitigation: "La distribución uniforme de categorías evita hotspots"
+    
+    orders:
+      partition_key: "user_id"
+      justification: |
+        El user_id permite distribuir las órdenes por cliente, lo que optimiza
+        consultas de historial por usuario. Los patrones de consulta principales son:
+        - Historial de compras por usuario
+        - Órdenes por rango de fechas
+        - Análisis de comportamiento por cliente
+      query_patterns:
+        - "find by user_id"
+        - "aggregate by user_id and date range"
+        - "filter by status and user"
+      cardinality: "alta"
+      hot_partition_risk: "medio"
+      mitigation: "Monitorear usuarios con alto volumen de órdenes y considerar partición compuesta (user_id + order_date) si se detectan hotspots"
+
+# ============================================
+# CONFIGURACIÓN DE CALIDAD DE DATOS
+# ============================================
+
+data_quality:
+  # Reglas de validación de datos
+  rules:
+    products:
+      - name: "price_must_be_positive"
+        field: "price"
+        type: "range"
+        params:
+          min: 0.01
+        action: "quarantine"
+        severity: "critical"
+      
+      - name: "stock_must_be_non_negative"
+        field: "stock"
+        type: "range"
+        params:
+          min: 0
+        action: "quarantine"
+        severity: "high"
+      
+      - name: "category_required"
+        field: "category"
+        type: "exists"
+        params: {}
+        action: "quarantine"
+        severity: "critical"
+      
+      - name: "name_not_empty"
+        field: "name"
+        type: "not_empty"
+        params: {}
+        action: "quarantine"
+        severity: "critical"
+    
+    orders:
+      - name: "quantity_must_be_positive"
+        field: "quantity"
+        type: "range"
+        params:
+          min: 1
+        action: "quarantine"
+        severity: "critical"
+      
+      - name: "order_date_required"
+        field: "order_date"
+        type: "exists"
+        params: {}
+        action: "quarantine"
+        severity: "critical"
+      
+      - name: "status_valid"
+        field: "status"
+        type: "enum"
+        params:
+          values: ["pending", "processing", "shipped", "delivered", "cancelled"]
+        action: "quarantine"
+        severity: "high"
+      
+      - name: "user_id_required"
+        field: "user_id"
+        type: "exists"
+        params: {}
+        action: "quarantine"
+        severity: "critical"
+  
+  # Configuración de cuarentena
+  quarantine:
+    enabled: true
+    retention_days: 30
+    auto_cleanup: true
+    notification:
+      enabled: true
+      threshold: 10
+      channels:
+        - email
+        - slack
+
+# ============================================
+# CONFIGURACIÓN DE EXPORTACIÓN
+# ============================================
+
+export:
+  # Formatos soportados para exportación
+  formats:
+    - json
+    - csv
+    - parquet
+  
+  # Opciones de compresión
+  compression:
+    enabled: true
+    algorithm: "gzip"
+    level: 6
+  
+  # Opciones de partición para exports
+  partition_by:
+    - date
+    - category
+    - region
